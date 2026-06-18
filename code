@@ -1,0 +1,834 @@
+
+
+
+CREATE TABLE App_Category (
+    category_id   NUMBER         PRIMARY KEY,
+    category_name VARCHAR2(100)  NOT NULL
+);
+
+
+CREATE TABLE App_Info (
+    app_id      NUMBER        PRIMARY KEY,
+    app_name    VARCHAR2(100) NOT NULL,
+    category_id NUMBER        NOT NULL,
+    developer   VARCHAR2(100),
+    CONSTRAINT fk_app_category FOREIGN KEY (category_id)
+        REFERENCES App_Category(category_id)
+);
+
+
+CREATE TABLE User_Info (
+    user_id    NUMBER        PRIMARY KEY,
+    name       VARCHAR2(100) NOT NULL,
+    age        NUMBER(3)     CHECK (age BETWEEN 5 AND 120),
+    gender     VARCHAR2(10)  CHECK (gender IN ('Male','Female','Other')),
+    email      VARCHAR2(150) UNIQUE NOT NULL,
+    occupation VARCHAR2(100)
+);
+
+
+CREATE TABLE Device_Info (
+    device_id         NUMBER        PRIMARY KEY,
+    user_id           NUMBER        NOT NULL,
+    device_type       VARCHAR2(50)  CHECK (device_type IN ('Smartphone','Tablet','Laptop','Desktop','Smartwatch')),
+    model             VARCHAR2(100),
+    installation_date DATE          DEFAULT SYSDATE,
+    CONSTRAINT fk_device_user FOREIGN KEY (user_id)
+        REFERENCES User_Info(user_id) ON DELETE CASCADE
+);
+
+
+CREATE TABLE Usage_Duration (
+    usage_id         NUMBER    PRIMARY KEY,
+    user_id          NUMBER    NOT NULL,
+    device_id        NUMBER    NOT NULL,
+    app_id           NUMBER    NOT NULL,
+    start_time       TIMESTAMP NOT NULL,
+    end_time         TIMESTAMP,
+    duration_seconds NUMBER    GENERATED ALWAYS AS
+                     (CASE WHEN end_time IS NOT NULL
+                           THEN EXTRACT(SECOND FROM (end_time - start_time))
+                                + EXTRACT(MINUTE FROM (end_time - start_time)) * 60
+                                + EXTRACT(HOUR   FROM (end_time - start_time)) * 3600
+                           ELSE NULL END) VIRTUAL,
+    CONSTRAINT fk_ud_user   FOREIGN KEY (user_id)   REFERENCES User_Info(user_id),
+    CONSTRAINT fk_ud_device FOREIGN KEY (device_id) REFERENCES Device_Info(device_id),
+    CONSTRAINT fk_ud_app    FOREIGN KEY (app_id)    REFERENCES App_Info(app_id)
+);
+
+
+CREATE TABLE App_Inactivity (
+    inactivity_id       NUMBER    PRIMARY KEY,
+    usage_id            NUMBER    NOT NULL,
+    inactivity_start    TIMESTAMP NOT NULL,
+    inactivity_end      TIMESTAMP,
+    inactivity_duration NUMBER,
+    CONSTRAINT fk_inact_usage FOREIGN KEY (usage_id)
+        REFERENCES Usage_Duration(usage_id) ON DELETE CASCADE
+);
+
+
+CREATE TABLE Call_Logs (
+    call_id          NUMBER       PRIMARY KEY,
+    device_id        NUMBER       NOT NULL,
+    contact_number   VARCHAR2(20) NOT NULL,
+    call_type        VARCHAR2(20) CHECK (call_type IN ('Incoming','Outgoing','Missed','Rejected')),
+    start_time       TIMESTAMP    NOT NULL,
+    duration_seconds NUMBER       DEFAULT 0,
+    CONSTRAINT fk_call_device FOREIGN KEY (device_id)
+        REFERENCES Device_Info(device_id) ON DELETE CASCADE
+);
+
+
+CREATE TABLE Website_Visits (
+    visit_id         NUMBER        PRIMARY KEY,
+    device_id        NUMBER        NOT NULL,
+    domain_name      VARCHAR2(200) NOT NULL,
+    url              VARCHAR2(500),
+    visit_time       TIMESTAMP     NOT NULL,
+    duration_seconds NUMBER        DEFAULT 0,
+    category         VARCHAR2(100),
+    CONSTRAINT fk_visit_device FOREIGN KEY (device_id)
+        REFERENCES Device_Info(device_id) ON DELETE CASCADE
+);
+
+
+CREATE TABLE App_Block_List (
+    block_id         NUMBER       PRIMARY KEY,
+    device_id        NUMBER       NOT NULL,
+    app_name         VARCHAR2(100) NOT NULL,
+    blocked_by_user_id NUMBER     NOT NULL,
+    block_date       DATE         DEFAULT SYSDATE,
+    CONSTRAINT fk_block_device FOREIGN KEY (device_id)
+        REFERENCES Device_Info(device_id),
+    CONSTRAINT fk_block_user FOREIGN KEY (blocked_by_user_id)
+        REFERENCES User_Info(user_id)
+);
+
+
+CREATE TABLE Daily_Summary (
+    summary_id           NUMBER   PRIMARY KEY,
+    device_id            NUMBER   NOT NULL,
+    summary_date         DATE     NOT NULL,
+    total_app_time       NUMBER   DEFAULT 0,   
+    most_used_app_id     NUMBER,
+    most_used_category_id NUMBER,
+    CONSTRAINT fk_ds_device   FOREIGN KEY (device_id)   REFERENCES Device_Info(device_id),
+    CONSTRAINT fk_ds_app      FOREIGN KEY (most_used_app_id)      REFERENCES App_Info(app_id),
+    CONSTRAINT fk_ds_category FOREIGN KEY (most_used_category_id) REFERENCES App_Category(category_id),
+    CONSTRAINT uq_ds_device_date UNIQUE (device_id, summary_date)
+);
+
+
+
+CREATE SEQUENCE seq_category   START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_app        START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_user       START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_device     START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_usage      START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_inactivity START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_call       START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_visit      START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_block      START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+CREATE SEQUENCE seq_summary    START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE;
+
+
+--sample data
+INSERT INTO App_Category VALUES (seq_category.NEXTVAL, 'Social Media');
+INSERT INTO App_Category VALUES (seq_category.NEXTVAL, 'Gaming');
+INSERT INTO App_Category VALUES (seq_category.NEXTVAL, 'Streaming');
+INSERT INTO App_Category VALUES (seq_category.NEXTVAL, 'Productivity');
+INSERT INTO App_Category VALUES (seq_category.NEXTVAL, 'Education');
+INSERT INTO App_Category VALUES (seq_category.NEXTVAL, 'Health & Fitness');
+INSERT INTO App_Category VALUES (seq_category.NEXTVAL, 'News');
+
+--app
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'Instagram',  1, 'Meta Platforms');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'YouTube',    3, 'Google LLC');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'BGMI',       2, 'Krafton');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'Netflix',    3, 'Netflix Inc.');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'WhatsApp',   1, 'Meta Platforms');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'Duolingo',   5, 'Duolingo Inc.');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'Notion',     4, 'Notion Labs');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'Spotify',    3, 'Spotify AB');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'Free Fire',  2, 'Garena');
+INSERT INTO App_Info VALUES (seq_app.NEXTVAL, 'Twitter',  1, 'X Corp');
+
+-- user
+INSERT INTO User_Info VALUES (seq_user.NEXTVAL, 'Rhythm Slariya', 20, 'Female',   'rslariya_be24@thapar.edu',  'Student');
+INSERT INTO User_Info VALUES (seq_user.NEXTVAL, 'Yugam Arora',    20, 'Male',   'yarora_be24@thapar.edu',   'Student');
+INSERT INTO User_Info VALUES (seq_user.NEXTVAL, 'Aditya Thakur',   21, 'Male', 'athakur_be24@thapar.edu',  'Student');
+INSERT INTO User_Info VALUES (seq_user.NEXTVAL, 'Kabir Mehta',    22, 'Male',   'kmehta_be24@thapar.edu',   'Student');
+INSERT INTO User_Info VALUES (seq_user.NEXTVAL, 'Priya Sharma',   19, 'Female', 'psharma_be24@thapar.edu',   'Student');
+
+-- device
+INSERT INTO Device_Info VALUES (seq_device.NEXTVAL, 1, 'Smartphone', 'iPhone 13',       TO_DATE('2024-01-10','YYYY-MM-DD'));
+INSERT INTO Device_Info VALUES (seq_device.NEXTVAL, 1, 'Laptop',     'Dell Inspiron 15', TO_DATE('2023-08-01','YYYY-MM-DD'));
+INSERT INTO Device_Info VALUES (seq_device.NEXTVAL, 2, 'Smartphone', 'Samsung S24',      TO_DATE('2024-02-15','YYYY-MM-DD'));
+INSERT INTO Device_Info VALUES (seq_device.NEXTVAL, 3, 'Smartphone', 'iPhone 15',        TO_DATE('2024-03-01','YYYY-MM-DD'));
+INSERT INTO Device_Info VALUES (seq_device.NEXTVAL, 4, 'Smartphone', 'Redmi Note 13',    TO_DATE('2024-01-20','YYYY-MM-DD'));
+INSERT INTO Device_Info VALUES (seq_device.NEXTVAL, 5, 'Tablet',     'iPad Air',         TO_DATE('2023-12-05','YYYY-MM-DD'));
+
+
+-- usage
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 1, 1, 1, TIMESTAMP '2026-04-28 08:00:00', TIMESTAMP '2026-04-28 09:00:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 1, 1, 2, TIMESTAMP '2026-04-28 10:00:00', TIMESTAMP '2026-04-28 11:30:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 1, 1, 3, TIMESTAMP '2026-04-28 14:00:00', TIMESTAMP '2026-04-28 16:00:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 2, 3, 2, TIMESTAMP '2026-04-28 09:00:00', TIMESTAMP '2026-04-28 10:00:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 2, 3, 5, TIMESTAMP '2026-04-28 11:00:00', TIMESTAMP '2026-04-28 12:00:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 3, 4, 4, TIMESTAMP '2026-04-28 20:00:00', TIMESTAMP '2026-04-28 22:30:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 4, 5, 3, TIMESTAMP '2026-04-28 15:00:00', TIMESTAMP '2026-04-28 18:00:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 5, 6, 1, TIMESTAMP '2026-04-28 07:00:00', TIMESTAMP '2026-04-28 08:30:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 1, 1, 9, TIMESTAMP '2026-04-29 13:00:00', TIMESTAMP '2026-04-29 15:00:00');
+INSERT INTO Usage_Duration(usage_id, user_id, device_id, app_id, start_time, end_time)
+VALUES (seq_usage.NEXTVAL, 2, 3, 10, TIMESTAMP '2026-04-29 08:00:00', TIMESTAMP '2026-04-29 08:45:00');
+
+
+INSERT INTO App_Inactivity VALUES (seq_inactivity.NEXTVAL, 1, TIMESTAMP '2026-04-28 08:15:00', TIMESTAMP '2026-04-28 08:20:00', 300);
+INSERT INTO App_Inactivity VALUES (seq_inactivity.NEXTVAL, 2, TIMESTAMP '2026-04-28 10:30:00', TIMESTAMP '2026-04-28 10:40:00', 600);
+INSERT INTO App_Inactivity VALUES (seq_inactivity.NEXTVAL, 3, TIMESTAMP '2026-04-28 14:30:00', TIMESTAMP '2026-04-28 14:45:00', 900);
+INSERT INTO App_Inactivity VALUES (seq_inactivity.NEXTVAL, 6, TIMESTAMP '2026-04-28 21:00:00', TIMESTAMP '2026-04-28 21:10:00', 600);
+
+
+INSERT INTO Call_Logs VALUES (seq_call.NEXTVAL, 1, '+919876543210', 'Incoming',  TIMESTAMP '2026-04-28 07:30:00', 180);
+INSERT INTO Call_Logs VALUES (seq_call.NEXTVAL, 1, '+919876543211', 'Outgoing',  TIMESTAMP '2026-04-28 12:00:00', 240);
+INSERT INTO Call_Logs VALUES (seq_call.NEXTVAL, 3, '+919876543212', 'Missed',    TIMESTAMP '2026-04-28 09:15:00', 0);
+INSERT INTO Call_Logs VALUES (seq_call.NEXTVAL, 4, '+919876543213', 'Incoming',  TIMESTAMP '2026-04-28 11:00:00', 360);
+INSERT INTO Call_Logs VALUES (seq_call.NEXTVAL, 5, '+919876543214', 'Outgoing',  TIMESTAMP '2026-04-28 16:00:00', 120);
+INSERT INTO Call_Logs VALUES (seq_call.NEXTVAL, 1, '+919876543215', 'Rejected',  TIMESTAMP '2026-04-28 18:30:00', 0);
+
+
+INSERT INTO Website_Visits VALUES (seq_visit.NEXTVAL, 2, 'reddit.com',       'https://reddit.com/r/india',         TIMESTAMP '2026-04-28 09:00:00', 1200, 'Social Media');
+INSERT INTO Website_Visits VALUES (seq_visit.NEXTVAL, 2, 'stackoverflow.com','https://stackoverflow.com/questions', TIMESTAMP '2026-04-28 10:00:00', 1800, 'Education');
+INSERT INTO Website_Visits VALUES (seq_visit.NEXTVAL, 3, 'youtube.com',      'https://youtube.com',                 TIMESTAMP '2026-04-28 11:00:00', 2400, 'Streaming');
+INSERT INTO Website_Visits VALUES (seq_visit.NEXTVAL, 4, 'instagram.com',    'https://instagram.com',               TIMESTAMP '2026-04-28 13:00:00', 900,  'Social Media');
+INSERT INTO Website_Visits VALUES (seq_visit.NEXTVAL, 5, 'news18.com',       'https://news18.com',                  TIMESTAMP '2026-04-28 07:00:00', 600,  'News');
+INSERT INTO Website_Visits VALUES (seq_visit.NEXTVAL, 2, 'github.com',       'https://github.com',                  TIMESTAMP '2026-04-28 14:00:00', 3600, 'Productivity');
+
+
+INSERT INTO App_Block_List VALUES (seq_block.NEXTVAL, 1, 'BGMI',       1, TO_DATE('2026-04-01','YYYY-MM-DD'));
+INSERT INTO App_Block_List VALUES (seq_block.NEXTVAL, 3, 'Free Fire',  2, TO_DATE('2026-04-05','YYYY-MM-DD'));
+INSERT INTO App_Block_List VALUES (seq_block.NEXTVAL, 5, 'Instagram',  4, TO_DATE('2026-03-20','YYYY-MM-DD'));
+
+COMMIT;
+
+
+-- 1. total screen time of each user
+SELECT u.user_id,
+       u.name,
+       SUM(ud.duration_seconds) AS total_screen_time_sec,
+       ROUND(SUM(ud.duration_seconds)/3600, 2) AS total_hours
+FROM   User_Info u
+JOIN   Usage_Duration ud ON u.user_id = ud.user_id
+GROUP  BY u.user_id, u.name
+ORDER  BY total_screen_time_sec DESC;
+
+-- 2. most used apps 
+SELECT ai.app_id,
+       ai.app_name,
+       ac.category_name,
+       SUM(ud.duration_seconds) AS total_usage_sec
+FROM   App_Info ai
+JOIN   App_Category ac   ON ai.category_id    = ac.category_id
+JOIN   Usage_Duration ud ON ai.app_id         = ud.app_id
+GROUP  BY ai.app_id, ai.app_name, ac.category_name
+ORDER  BY total_usage_sec DESC;
+
+-- 3. time limit > 6hours
+SELECT u.name, ud.user_id,
+       TRUNC(ud.start_time) AS usage_date,
+       SUM(ud.duration_seconds)/3600 AS hours_used
+FROM   User_Info u
+JOIN   Usage_Duration ud ON u.user_id = ud.user_id
+GROUP  BY u.name, ud.user_id, TRUNC(ud.start_time)
+HAVING SUM(ud.duration_seconds) > 21600
+ORDER  BY hours_used DESC;
+
+--4. category-wise usage analysis
+SELECT ac.category_name,
+       COUNT(DISTINCT ud.user_id)  AS unique_users,
+       SUM(ud.duration_seconds)    AS total_sec,
+       ROUND(AVG(ud.duration_seconds)/60, 1) AS avg_session_min
+FROM   App_Category ac
+JOIN   App_Info ai     ON ac.category_id = ai.category_id
+JOIN   Usage_Duration ud ON ai.app_id  = ud.app_id
+GROUP  BY ac.category_name
+ORDER  BY total_sec DESC;
+
+-- 5. detail join (usage with user, device, and app info)
+SELECT u.name,
+       di.model        AS device,
+       ai.app_name,
+       ac.category_name,
+       ud.start_time,
+       ud.end_time,
+       ROUND(ud.duration_seconds/60, 1) AS duration_min
+FROM   Usage_Duration ud
+JOIN   User_Info     u  ON ud.user_id   = u.user_id
+JOIN   Device_Info   di ON ud.device_id = di.device_id
+JOIN   App_Info      ai ON ud.app_id    = ai.app_id
+JOIN   App_Category  ac ON ai.category_id = ac.category_id
+ORDER  BY ud.start_time;
+
+-- 6. subquery (apps used more than the average app usage time)
+SELECT app_name, total_usage_sec
+FROM (
+    SELECT ai.app_name,
+           SUM(ud.duration_seconds) AS total_usage_sec
+    FROM   App_Info ai
+    JOIN   Usage_Duration ud ON ai.app_id = ud.app_id
+    GROUP  BY ai.app_name
+)
+WHERE total_usage_sec > (
+    SELECT AVG(total)
+    FROM (
+        SELECT SUM(duration_seconds) AS total
+        FROM   Usage_Duration
+        GROUP  BY app_id
+    )
+)
+ORDER BY total_usage_sec DESC;
+
+-- 7.groupby and having (categories with >1 hour total usage)
+SELECT ac.category_name,
+       ROUND(SUM(ud.duration_seconds)/3600, 2) AS total_hours
+FROM   App_Category ac
+JOIN   App_Info ai      ON ac.category_id = ai.category_id
+JOIN   Usage_Duration ud ON ai.app_id    = ud.app_id
+GROUP  BY ac.category_name
+HAVING SUM(ud.duration_seconds) > 3600
+ORDER  BY total_hours DESC;
+
+-- 8. call log summary per device
+SELECT di.model, cl.call_type,
+       COUNT(*)                       AS call_count,
+       SUM(cl.duration_seconds)       AS total_sec,
+       ROUND(AVG(cl.duration_seconds),1) AS avg_sec
+FROM   Call_Logs cl
+JOIN   Device_Info di ON cl.device_id = di.device_id
+GROUP  BY di.model, cl.call_type
+ORDER  BY di.model, cl.call_type;
+
+-- 9. top website visited
+SELECT domain_name,
+       category,
+       COUNT(*)                      AS visit_count,
+       SUM(duration_seconds)         AS total_sec
+FROM   Website_Visits
+GROUP  BY domain_name, category
+ORDER  BY total_sec DESC;
+
+-- 10. app block list with user and device detail
+SELECT u.name AS blocked_by,
+       di.model AS device,
+       abl.app_name,
+       abl.block_date
+FROM   App_Block_List abl
+JOIN   User_Info   u  ON abl.blocked_by_user_id = u.user_id
+JOIN   Device_Info di ON abl.device_id          = di.device_id
+ORDER  BY abl.block_date DESC;
+
+--views
+-- daily usage report
+CREATE OR REPLACE VIEW v_daily_user_report AS
+SELECT u.user_id,
+       u.name,
+       TRUNC(ud.start_time)           AS usage_date,
+       ai.app_name,
+       ac.category_name,
+       ROUND(SUM(ud.duration_seconds)/60, 1) AS total_minutes
+FROM   User_Info u
+JOIN   Usage_Duration ud ON u.user_id    = ud.user_id
+JOIN   App_Info      ai  ON ud.app_id    = ai.app_id
+JOIN   App_Category  ac  ON ai.category_id = ac.category_id
+GROUP  BY u.user_id, u.name, TRUNC(ud.start_time), ai.app_name, ac.category_name;
+
+--   users with >4 hours social/gaming daily
+CREATE OR REPLACE VIEW v_addiction_risk AS
+SELECT u.name,
+       TRUNC(ud.start_time)               AS check_date,
+       ROUND(SUM(ud.duration_seconds)/3600, 2) AS risk_hours,
+       CASE
+           WHEN SUM(ud.duration_seconds) > 18000 THEN 'HIGH'
+           WHEN SUM(ud.duration_seconds) > 10800 THEN 'MEDIUM'
+           ELSE 'LOW'
+       END AS risk_level
+FROM   User_Info u
+JOIN   Usage_Duration ud ON u.user_id    = ud.user_id
+JOIN   App_Info      ai  ON ud.app_id    = ai.app_id
+JOIN   App_Category  ac  ON ai.category_id = ac.category_id
+WHERE  ac.category_name IN ('Social Media','Gaming')
+GROUP  BY u.name, TRUNC(ud.start_time);
+
+--   activity summary
+CREATE OR REPLACE VIEW v_device_activity AS
+SELECT di.device_id, di.model, u.name AS owner,
+       COUNT(DISTINCT ud.app_id)           AS unique_apps_used,
+       ROUND(SUM(ud.duration_seconds)/3600,2) AS total_hours,
+       COUNT(cl.call_id)                   AS total_calls,
+       COUNT(wv.visit_id)                  AS website_visits
+FROM   Device_Info   di
+JOIN   User_Info     u   ON di.user_id   = u.user_id
+LEFT   JOIN Usage_Duration ud ON di.device_id = ud.device_id
+LEFT   JOIN Call_Logs      cl ON di.device_id = cl.device_id
+LEFT   JOIN Website_Visits wv ON di.device_id = wv.device_id
+GROUP  BY di.device_id, di.model, u.name;
+
+
+
+
+-- daily summary for a device on a given date
+CREATE OR REPLACE PROCEDURE sp_generate_daily_summary (
+    p_device_id IN NUMBER,
+    p_date      IN DATE DEFAULT TRUNC(SYSDATE)
+)
+AS
+    v_total_time     NUMBER;
+    v_most_app_id    NUMBER;
+    v_most_cat_id    NUMBER;
+    v_summary_id     NUMBER;
+    v_exists         NUMBER;
+
+    CURSOR c_app_usage IS
+        SELECT ud.app_id,
+               ai.category_id,
+               SUM(ud.duration_seconds) AS total_sec
+        FROM   Usage_Duration ud
+        JOIN   App_Info ai ON ud.app_id = ai.app_id
+        WHERE  ud.device_id  = p_device_id
+          AND  TRUNC(ud.start_time) = p_date
+        GROUP  BY ud.app_id, ai.category_id
+        ORDER  BY total_sec DESC;
+
+    r_app c_app_usage%ROWTYPE;
+BEGIN
+    -- total app time for a device ona given date
+    SELECT NVL(SUM(duration_seconds), 0)
+    INTO   v_total_time
+    FROM   Usage_Duration
+    WHERE  device_id = p_device_id
+      AND  TRUNC(start_time) = p_date;
+
+    --most used app
+    OPEN c_app_usage;
+    FETCH c_app_usage INTO r_app;
+    IF c_app_usage%FOUND THEN
+        v_most_app_id := r_app.app_id;
+        v_most_cat_id := r_app.category_id;
+    END IF;
+    CLOSE c_app_usage;
+
+    -- dialy summary
+    SELECT COUNT(*)
+    INTO   v_exists
+    FROM   Daily_Summary
+    WHERE  device_id = p_device_id AND summary_date = p_date;
+
+    IF v_exists = 0 THEN
+        v_summary_id := seq_summary.NEXTVAL;
+        INSERT INTO Daily_Summary (summary_id, device_id, summary_date,
+                                   total_app_time, most_used_app_id, most_used_category_id)
+        VALUES (v_summary_id, p_device_id, p_date,
+                v_total_time, v_most_app_id, v_most_cat_id);
+    ELSE
+        UPDATE Daily_Summary
+        SET    total_app_time        = v_total_time,
+               most_used_app_id     = v_most_app_id,
+               most_used_category_id = v_most_cat_id
+        WHERE  device_id    = p_device_id
+          AND  summary_date = p_date;
+    END IF;
+
+    COMMIT;
+    DBMS_OUTPUT.PUT_LINE('Daily summary updated for device ' || p_device_id ||
+                         ' on ' || TO_CHAR(p_date,'DD-MON-YYYY') ||
+                         '. Total time: ' || ROUND(v_total_time/3600, 2) || ' hrs.');
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        DBMS_OUTPUT.PUT_LINE('ERROR in sp_generate_daily_summary: ' || SQLERRM);
+END sp_generate_daily_summary;
+/
+
+-- registering a new user
+CREATE OR REPLACE PROCEDURE sp_register_user_device (
+    p_name         IN VARCHAR2,
+    p_age          IN NUMBER,
+    p_gender       IN VARCHAR2,
+    p_email        IN VARCHAR2,
+    p_occupation   IN VARCHAR2,
+    p_device_type  IN VARCHAR2,
+    p_model        IN VARCHAR2,
+    p_new_user_id  OUT NUMBER,
+    p_new_device_id OUT NUMBER
+)
+AS
+BEGIN
+    p_new_user_id := seq_user.NEXTVAL;
+    INSERT INTO User_Info (user_id, name, age, gender, email, occupation)
+    VALUES (p_new_user_id, p_name, p_age, p_gender, p_email, p_occupation);
+
+    p_new_device_id := seq_device.NEXTVAL;
+    INSERT INTO Device_Info (device_id, user_id, device_type, model)
+    VALUES (p_new_device_id, p_new_user_id, p_device_type, p_model);
+
+    COMMIT;
+    DBMS_OUTPUT.PUT_LINE('User ' || p_name || ' registered with ID ' || p_new_user_id ||
+                         ', Device ID ' || p_new_device_id);
+EXCEPTION
+    WHEN DUP_VAL_ON_INDEX THEN
+        ROLLBACK;
+        DBMS_OUTPUT.PUT_LINE('ERROR: Email already exists – ' || p_email);
+    WHEN OTHERS THEN
+        ROLLBACK;
+        DBMS_OUTPUT.PUT_LINE('ERROR in sp_register_user_device: ' || SQLERRM);
+END sp_register_user_device;
+/
+
+-- blocking an app
+CREATE OR REPLACE PROCEDURE sp_block_app (
+    p_user_id   IN NUMBER,
+    p_device_id IN NUMBER,
+    p_app_name  IN VARCHAR2
+)
+AS
+    v_count  NUMBER;
+    v_block_id NUMBER;
+BEGIN
+    
+    SELECT COUNT(*) INTO v_count
+    FROM   App_Block_List
+    WHERE  device_id = p_device_id AND LOWER(app_name) = LOWER(p_app_name);
+
+    IF v_count > 0 THEN
+        DBMS_OUTPUT.PUT_LINE(p_app_name || ' is already blocked on device ' || p_device_id);
+        RETURN;
+    END IF;
+
+    v_block_id := seq_block.NEXTVAL;
+    INSERT INTO App_Block_List (block_id, device_id, app_name, blocked_by_user_id, block_date)
+    VALUES (v_block_id, p_device_id, p_app_name, p_user_id, SYSDATE);
+
+    COMMIT;
+    DBMS_OUTPUT.PUT_LINE(p_app_name || ' blocked successfully (Block ID: ' || v_block_id || ')');
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        DBMS_OUTPUT.PUT_LINE('ERROR in sp_block_app: ' || SQLERRM);
+END sp_block_app;
+/
+
+
+CREATE OR REPLACE PROCEDURE sp_bulk_daily_summary (
+    p_date IN DATE DEFAULT TRUNC(SYSDATE)
+)
+AS
+    CURSOR c_devices IS
+        SELECT DISTINCT device_id FROM Usage_Duration
+        WHERE TRUNC(start_time) = p_date;
+BEGIN
+    FOR r IN c_devices LOOP
+        sp_generate_daily_summary(r.device_id, p_date);
+    END LOOP;
+    DBMS_OUTPUT.PUT_LINE('Bulk daily summary complete for ' || TO_CHAR(p_date,'DD-MON-YYYY'));
+END sp_bulk_daily_summary;
+/
+
+
+
+
+-- user screen time 
+CREATE OR REPLACE FUNCTION fn_user_screen_time (
+    p_user_id IN NUMBER,
+    p_date    IN DATE DEFAULT TRUNC(SYSDATE)
+) RETURN NUMBER
+AS
+    v_total NUMBER;
+BEGIN
+    SELECT NVL(SUM(duration_seconds), 0)
+    INTO   v_total
+    FROM   Usage_Duration
+    WHERE  user_id = p_user_id
+      AND  TRUNC(start_time) = p_date;
+    RETURN v_total;
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN RETURN 0;
+    WHEN OTHERS THEN
+        DBMS_OUTPUT.PUT_LINE('ERROR in fn_user_screen_time: ' || SQLERRM);
+        RETURN -1;
+END fn_user_screen_time;
+/
+
+
+CREATE OR REPLACE FUNCTION fn_addiction_risk (
+    p_user_id IN NUMBER,
+    p_date    IN DATE DEFAULT TRUNC(SYSDATE)
+) RETURN VARCHAR2
+AS
+    v_social_gaming_sec NUMBER;
+BEGIN
+    SELECT NVL(SUM(ud.duration_seconds), 0)
+    INTO   v_social_gaming_sec
+    FROM   Usage_Duration ud
+    JOIN   App_Info ai     ON ud.app_id      = ai.app_id
+    JOIN   App_Category ac ON ai.category_id = ac.category_id
+    WHERE  ud.user_id = p_user_id
+      AND  TRUNC(ud.start_time) = p_date
+      AND  ac.category_name IN ('Social Media','Gaming');
+
+    IF    v_social_gaming_sec > 18000 THEN RETURN 'HIGH';
+    ELSIF v_social_gaming_sec > 10800 THEN RETURN 'MEDIUM';
+    ELSIF v_social_gaming_sec > 3600  THEN RETURN 'LOW';
+    ELSE  RETURN 'SAFE';
+    END IF;
+EXCEPTION
+    WHEN OTHERS THEN RETURN 'ERROR';
+END fn_addiction_risk;
+/
+
+
+CREATE OR REPLACE FUNCTION fn_most_used_app (
+    p_device_id IN NUMBER,
+    p_date      IN DATE DEFAULT TRUNC(SYSDATE)
+) RETURN VARCHAR2
+AS
+    v_app_name VARCHAR2(100);
+BEGIN
+    SELECT ai.app_name
+    INTO   v_app_name
+    FROM (
+        SELECT ud.app_id, SUM(ud.duration_seconds) AS total_sec
+        FROM   Usage_Duration ud
+        WHERE  ud.device_id = p_device_id
+          AND  TRUNC(ud.start_time) = p_date
+        GROUP  BY ud.app_id
+        ORDER  BY total_sec DESC
+    ) ranked
+    JOIN App_Info ai ON ranked.app_id = ai.app_id
+    WHERE ROWNUM = 1;
+    RETURN v_app_name;
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN RETURN 'No usage recorded';
+    WHEN OTHERS THEN RETURN 'ERROR';
+END fn_most_used_app;
+/
+
+--triggers
+
+CREATE OR REPLACE TRIGGER trg_inactivity_duration
+BEFORE INSERT OR UPDATE ON App_Inactivity
+FOR EACH ROW
+BEGIN
+    IF :NEW.inactivity_end IS NOT NULL AND :NEW.inactivity_start IS NOT NULL THEN
+        :NEW.inactivity_duration :=
+            EXTRACT(SECOND FROM (:NEW.inactivity_end - :NEW.inactivity_start))
+            + EXTRACT(MINUTE FROM (:NEW.inactivity_end - :NEW.inactivity_start)) * 60
+            + EXTRACT(HOUR   FROM (:NEW.inactivity_end - :NEW.inactivity_start)) * 3600;
+    END IF;
+END trg_inactivity_duration;
+/
+
+
+CREATE OR REPLACE TRIGGER trg_check_app_blocked
+BEFORE INSERT ON Usage_Duration
+FOR EACH ROW
+DECLARE
+    v_blocked NUMBER;
+    v_app_name VARCHAR2(100);
+BEGIN
+    SELECT app_name INTO v_app_name
+    FROM   App_Info WHERE app_id = :NEW.app_id;
+
+    SELECT COUNT(*) INTO v_blocked
+    FROM   App_Block_List
+    WHERE  device_id = :NEW.device_id
+      AND  LOWER(app_name) = LOWER(v_app_name);
+
+    IF v_blocked > 0 THEN
+        RAISE_APPLICATION_ERROR(-20001,
+            'Cannot log usage: ' || v_app_name || ' is blocked on this device.');
+    END IF;
+END trg_check_app_blocked;
+/
+
+
+CREATE OR REPLACE TRIGGER trg_screen_time_alert
+AFTER INSERT OR UPDATE ON Usage_Duration
+FOR EACH ROW
+DECLARE
+    v_total NUMBER;
+BEGIN
+    SELECT NVL(SUM(duration_seconds), 0)
+    INTO   v_total
+    FROM   Usage_Duration
+    WHERE  user_id = :NEW.user_id
+      AND  TRUNC(start_time) = TRUNC(:NEW.start_time);
+
+    IF v_total > 21600 THEN
+        DBMS_OUTPUT.PUT_LINE('ALERT: User ' || :NEW.user_id ||
+                             ' has exceeded 6 hours of screen time on ' ||
+                             TO_CHAR(TRUNC(:NEW.start_time), 'DD-MON-YYYY'));
+    END IF;
+END trg_screen_time_alert;
+/
+
+
+CREATE OR REPLACE TRIGGER trg_delete_device_summary
+BEFORE DELETE ON Device_Info
+FOR EACH ROW
+BEGIN
+    DELETE FROM Daily_Summary WHERE device_id = :OLD.device_id;
+    DBMS_OUTPUT.PUT_LINE('Daily summaries removed for device ' || :OLD.device_id);
+END trg_delete_device_summary;
+/
+
+
+--user's  daily analytics  
+DECLARE
+    CURSOR c_user_daily IS
+        SELECT u.user_id, u.name,
+               TRUNC(ud.start_time)     AS usage_date,
+               SUM(ud.duration_seconds) AS total_sec
+        FROM   User_Info u
+        JOIN   Usage_Duration ud ON u.user_id = ud.user_id
+        GROUP  BY u.user_id, u.name, TRUNC(ud.start_time)
+        ORDER  BY usage_date, total_sec DESC;
+
+    r          c_user_daily%ROWTYPE;
+    v_risk     VARCHAR2(10);
+BEGIN
+    DBMS_OUTPUT.PUT_LINE('=== Daily Analytics Report ===');
+    OPEN c_user_daily;
+    LOOP
+        FETCH c_user_daily INTO r;
+        EXIT WHEN c_user_daily%NOTFOUND;
+
+        v_risk := fn_addiction_risk(r.user_id, r.usage_date);
+        DBMS_OUTPUT.PUT_LINE(
+            TO_CHAR(r.usage_date,'DD-MON-YYYY') || ' | ' ||
+            RPAD(r.name, 20) || ' | ' ||
+            LPAD(TO_CHAR(ROUND(r.total_sec/3600,2)), 6) || ' hrs | Risk: ' || v_risk
+        );
+    END LOOP;
+    CLOSE c_user_daily;
+END;
+/
+
+--  most-used category per user
+DECLARE
+BEGIN
+    DBMS_OUTPUT.PUT_LINE('=== Top Category per User ===');
+    FOR r IN (
+        SELECT u.name,
+               ac.category_name,
+               SUM(ud.duration_seconds) AS total_sec,
+               RANK() OVER (PARTITION BY u.user_id
+                            ORDER BY SUM(ud.duration_seconds) DESC) AS rk
+        FROM   User_Info u
+        JOIN   Usage_Duration ud ON u.user_id    = ud.user_id
+        JOIN   App_Info      ai  ON ud.app_id    = ai.app_id
+        JOIN   App_Category  ac  ON ai.category_id = ac.category_id
+        GROUP  BY u.user_id, u.name, ac.category_name
+    )
+    LOOP
+        IF r.rk = 1 THEN
+            DBMS_OUTPUT.PUT_LINE(RPAD(r.name,20) || '-> ' ||
+                                 r.category_name || ' (' ||
+                                 ROUND(r.total_sec/60,1) || ' min)');
+        END IF;
+    END LOOP;
+END;
+/
+
+
+
+
+DECLARE
+    v_time   NUMBER;
+    v_user_id NUMBER := 999;  
+BEGIN
+    SELECT NVL(SUM(duration_seconds), 0)
+    INTO   v_time
+    FROM   Usage_Duration
+    WHERE  user_id = v_user_id;
+
+    IF v_time = 0 THEN
+        RAISE NO_DATA_FOUND;
+    END IF;
+
+    DBMS_OUTPUT.PUT_LINE('Total time: ' || v_time);
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+        DBMS_OUTPUT.PUT_LINE('Exception caught: No usage data for user ' || v_user_id);
+    WHEN VALUE_ERROR THEN
+        DBMS_OUTPUT.PUT_LINE('Exception caught: Value error during computation.');
+    WHEN OTHERS THEN
+        DBMS_OUTPUT.PUT_LINE('Unexpected error: ' || SQLERRM);
+END;
+/
+
+
+--functions:
+BEGIN
+    sp_generate_daily_summary(1, TO_DATE('2026-04-28','YYYY-MM-DD'));
+END;
+/
+
+
+BEGIN
+    sp_bulk_daily_summary(TO_DATE('2026-04-28','YYYY-MM-DD'));
+END;
+/
+
+
+BEGIN
+    sp_block_app(1, 1, 'Instagram');
+END;
+/
+
+
+DECLARE
+    v_uid NUMBER;
+    v_did NUMBER;
+BEGIN
+    sp_register_user_device('Test Student', 21, 'Female',
+                             'test_be24@thapar.edu', 'Student',
+                             'Smartphone', 'Pixel 8',
+                             v_uid, v_did);
+    DBMS_OUTPUT.PUT_LINE('New User ID: ' || v_uid || ', Device ID: ' || v_did);
+END;
+/
+
+
+DECLARE
+    v_sec  NUMBER;
+    v_risk VARCHAR2(10);
+    v_app  VARCHAR2(100);
+BEGIN
+    v_sec  := fn_user_screen_time(1, TO_DATE('2026-04-28','YYYY-MM-DD'));
+    v_risk := fn_addiction_risk  (1, TO_DATE('2026-04-28','YYYY-MM-DD'));
+    v_app  := fn_most_used_app   (1, TO_DATE('2026-04-28','YYYY-MM-DD'));
+
+    DBMS_OUTPUT.PUT_LINE('User 1 | Screen Time : ' || ROUND(v_sec/3600,2) || ' hrs');
+    DBMS_OUTPUT.PUT_LINE('User 1 | Risk Level  : ' || v_risk);
+    DBMS_OUTPUT.PUT_LINE('User 1 | Most Used   : ' || v_app);
+END;
+/
+
+-- final result
+SELECT * FROM v_daily_user_report   ORDER BY usage_date, user_id;
+SELECT * FROM v_addiction_risk      ORDER BY check_date DESC;
+SELECT * FROM v_device_activity;
+SELECT * FROM Daily_Summary         ORDER BY summary_date;
+
+
+
